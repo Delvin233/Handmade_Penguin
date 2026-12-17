@@ -1,5 +1,4 @@
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_audio.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/mman.h>
@@ -333,9 +332,9 @@ main (int argc, char *argv[])
             | SDL_INIT_AUDIO);
 
   // Create our window.
-  SDL_Window *Window = SDL_CreateWindow (
-      "Handmade Penguuuu", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-      640, 480, SDL_WINDOW_RESIZABLE);
+  SDL_Window *Window = SDL_CreateWindow ("Handmade", SDL_WINDOWPOS_UNDEFINED,
+                                         SDL_WINDOWPOS_UNDEFINED, 640, 480,
+                                         SDL_WINDOW_RESIZABLE);
 
   // Initialize our controllers
   SDLOpenGameControllers ();
