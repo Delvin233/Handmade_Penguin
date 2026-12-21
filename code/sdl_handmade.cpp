@@ -160,7 +160,8 @@ main (int argc, char *argv[])
       = SDL_CreateWindow ("Handmade Penguin", 640, 480, SDL_WINDOW_RESIZABLE);
 
   // NOTE: Id pause here and work  sdl2 for now... seems the port is slapping
-  // me :( SDL_Gamepad *ControllerHandles[MAX_CONTROLLERS]; int ControllerIndex
+  // me :(
+  // // SDL_Gamepad *ControllerHandles[MAX_CONTROLLERS]; int ControllerIndex
   // = 0;
   // // int MaxJoysticks = SDL_GetGamepads (&ControllerIndex);
   // SDL_JoystickID *GamepadIDs = SDL_GetGamepads (&ControllerIndex);

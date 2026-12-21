@@ -8,6 +8,17 @@
 global_variable bool mRunning = true;
 global_variable bool mFullscreen = false;
 
+internal void
+RenderBackground (SDL_Renderer *mRenderer)
+{
+  // Render a background
+  SDL_SetRenderDrawColor (mRenderer, 0x4D, 0x4D, 0x4D, 0xFF);
+  SDL_RenderClear (mRenderer);
+
+  // SDL_RenderTexture (mRenderer, mTexture, nullptr, nullptr);
+  SDL_RenderPresent (mRenderer);
+}
+
 bool
 HandleEvents (SDL_Event *Event)
 {
@@ -85,13 +96,7 @@ main (int argc, char *argV[])
                       mRunning = false;
                     }
                 }
-
-              // Render a background
-              SDL_SetRenderDrawColor (mRenderer, 0x4D, 0x4D, 0x4D, 0xFF);
-              SDL_RenderClear (mRenderer);
-
-              // SDL_RenderTexture (mRenderer, mTexture, nullptr, nullptr);
-              SDL_RenderPresent (mRenderer);
+              RenderBackground (mRenderer);
             }
         }
       else
