@@ -1,138 +1,114 @@
 #include <SDL3/SDL.h>
 
-#define static local_persist
-#define static global_variable
+// c style use of static
+#define internal static        // restricts it to the current file
+#define local_persist static   // kinda like persist locally
+#define global_variable static // a global variable... quite obvious
 
-struct Application
+global_variable bool mRunning = true;
+global_variable bool mFullscreen = false;
+
+bool
+HandleEvents (SDL_Event *Event)
 {
-  SDL_Window *mWindow;
-  SDL_Renderer *mRenderer;
-  SDL_Surface *mSurface;
-  bool mRunning = true;
-  bool mFullscreen = false;
+  bool shouldQuit = false;
 
-  // Event to use
-  SDL_Event Event;
+  const bool *keyState = SDL_GetKeyboardState (nullptr);
 
-  // Constructor
-  Application ()
-  {
-    // Initalize subsystmes
-    if (!SDL_Init (SDL_INIT_VIDEO))
+  switch (Event->type)
+    {
+    case (SDL_EVENT_QUIT):
       {
-        SDL_Log ("Failed to initialize video: %s", SDL_GetError ());
+        // mRunning = false;
+        SDL_Log ("SDL_Quit"); // Lets say i quit with my system quit command/
+                              // shortcut
+        return shouldQuit = true;
       }
-    mWindow = SDL_CreateWindow ("Handmade", 320, 240, SDL_WINDOW_RESIZABLE);
-    if (mWindow == nullptr)
+      break;
+    case (SDL_EVENT_KEY_DOWN):
       {
-        SDL_Log ("err_msg: %s", SDL_GetError ());
-      }
-
-    int w, h;
-    SDL_GetWindowSize (mWindow, &w, &h);
-
-    mRenderer = SDL_CreateRenderer (mWindow, nullptr);
-
-    if (mRenderer == nullptr)
-      {
-        SDL_Log ("err_msg: %s", SDL_GetError ());
-      }
-    else
-      {
-        SDL_Log ("To me, my RendererName: %s",
-                 SDL_GetRendererName (mRenderer));
-      }
-    SDL_Surface *mSurface = SDL_LoadPNG ("../assets/catFight.png");
-    SDL_SetWindowIcon (mWindow, mSurface);
-
-    // SDL_Texture mTexture = SDL_CreateTextureFromSurface (mRenderer,
-    // mSurface);
-  };
-  // Destructor
-  ~Application ()
-  {
-    SDL_RenderClear (mRenderer);
-    SDL_DestroyRenderer (mRenderer);
-    SDL_DestroyWindow (mWindow);
-    SDL_Quit ();
-  };
-
-  void
-  Input ()
-  {
-    // setting  up keyboard state
-    const bool *keyState = SDL_GetKeyboardState (nullptr);
-
-    while (SDL_PollEvent (&Event))
-      {
-        switch (Event.type)
+        if (keyState[SDL_SCANCODE_ESCAPE] == true)
           {
-          case (SDL_EVENT_QUIT):
-            {
-              mRunning = false;
-            }
-            break;
-          case (SDL_EVENT_KEY_DOWN):
-            {
-              if (keyState[SDL_SCANCODE_ESCAPE] == true)
-                {
-                  mRunning = false;
-                  SDL_Log ("SDL_Quit");
-                }
-            }
-            break;
-          case SDL_EVENT_WINDOW_RESIZED:
-            {
-              SDL_Log ("width: %d, heigt: %d", Event.window.data1,
-                       Event.window.data2);
-            }
-            break;
+            SDL_Log ("SDL_Quit");
+            return shouldQuit = true;
           }
       }
-  }
-  void
-  Update ()
-  {
-    // Update
-  }
-  void
-  Render ()
-  {
-    // Render
-    SDL_SetRenderDrawColor (mRenderer, 0x4D, 0x4D, 0x4D, 0xFF);
-    SDL_RenderClear (mRenderer);
-
-    // SDL_RenderTexture (mRenderer, mTexture, nullptr, nullptr);
-    SDL_RenderPresent (mRenderer);
-  }
-
-  // Run everyframe
-  void
-  Tick ()
-  {
-    Input ();
-    Update ();
-    Render ();
-  }
-
-  void
-  MainLoop ()
-  {
-    while (mRunning)
+      break;
+    case SDL_EVENT_WINDOW_RESIZED:
       {
-        // kinda vsync
-        SDL_Delay (16);
-        Tick ();
+        SDL_Log ("width: %d, heigt: %d", Event->window.data1,
+                 Event->window.data2);
       }
-  }
-};
+      break;
+    }
+
+  return shouldQuit;
+}
 
 // Entry Point
 int
 main (int argc, char *argV[])
 {
-  Application game;
-  game.MainLoop ();
+  // Initalize subsystmes
+  if (!SDL_Init (SDL_INIT_VIDEO))
+    {
+      SDL_Log ("Failed to initialize video: %s", SDL_GetError ());
+    }
 
+  SDL_Window *mWindow
+      = SDL_CreateWindow ("Handmade", 320, 240, SDL_WINDOW_RESIZABLE);
+
+  int w, h;
+  SDL_GetWindowSize (mWindow, &w, &h);
+
+  // SDL_Texture mTexture = SDL_CreateTextureFromSurface (mRenderer,
+  // mSurface);
+
+  if (mWindow)
+    {
+      // Kinda like vsync
+      SDL_Delay (16);
+      SDL_Renderer *mRenderer = SDL_CreateRenderer (mWindow, nullptr);
+
+      if (mRenderer)
+        {
+          SDL_Surface *mSurface = SDL_LoadPNG ("../assets/catFight.png");
+          SDL_SetWindowIcon (mWindow, mSurface);
+          while (mRunning)
+            {
+              // Event to use
+              SDL_Event Event;
+              while (SDL_PollEvent (&Event))
+                {
+                  if (HandleEvents (&Event))
+                    {
+                      mRunning = false;
+                    }
+                }
+
+              // Render a background
+              SDL_SetRenderDrawColor (mRenderer, 0x4D, 0x4D, 0x4D, 0xFF);
+              SDL_RenderClear (mRenderer);
+
+              // SDL_RenderTexture (mRenderer, mTexture, nullptr, nullptr);
+              SDL_RenderPresent (mRenderer);
+            }
+        }
+      else
+        {
+          // TODO: Logging
+          SDL_Log ("err_msg: %s", SDL_GetError ());
+        }
+    }
+  else
+    {
+      // TODO: logging
+      SDL_Log ("err_msg: %s", SDL_GetError ());
+    }
+
+  // SDL_RenderClear (mRenderer);
+  // SDL_DestroyRenderer (mRenderer);
+  // SDL_DestroyWindow (mWindow);
+  SDL_Quit ();
   return 0;
 }
