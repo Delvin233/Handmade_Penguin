@@ -8,6 +8,53 @@
 global_variable bool mRunning = true;
 global_variable bool mFullscreen = false;
 
+// For Width and Height
+struct sdl_window_dimension
+{
+  int Width;
+  int Height;
+};
+sdl_window_dimension
+SDLGetWindowDimension (SDL_Window *Window)
+{
+  sdl_window_dimension Dimension;
+  SDL_GetWindowSize (Window, &Dimension.Width, &Dimension.Height);
+
+  return (Dimension);
+}
+
+// might change name to offscreen_buffer_info
+struct BackBufferInfo
+{
+  SDL_Texture *BackTexture;
+  void *Memory;
+  int Width;
+  int Height;
+  int Pitch;
+};
+
+global_variable BackBufferInfo GlobalBackBuffer;
+
+internal void
+ResizeTexture (SDL_Renderer *renderer, BackBufferInfo *Buffer, int Width,
+               int Height)
+{
+  // Buffer->Texture
+  //     = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_RGBA8888,
+  //                          SDL_TEXTUREACCESS_STREAMING, &Width, &Height);
+}
+
+// Im gussing this is manual.....
+// I kinda feel like using the loop and SDL_RenderPresent calls work...
+// yuhhhh.. thats a lot of work lol... this would be better
+internal void
+UpdateWindow (SDL_Renderer *renderer, BackBufferInfo Buffer)
+{
+  SDL_UpdateTexture (Buffer.BackTexture, nullptr, Buffer.Memory, Buffer.Pitch);
+  SDL_RenderTexture (renderer, Buffer.BackTexture, nullptr, nullptr);
+  SDL_RenderPresent (renderer);
+}
+
 internal void
 RenderBackground (SDL_Renderer *mRenderer)
 {
@@ -20,7 +67,7 @@ RenderBackground (SDL_Renderer *mRenderer)
 }
 
 bool
-HandleEvents (SDL_Event *Event)
+HandleEvents (SDL_Event *Event, SDL_Window *window, int Width, int Height)
 {
   bool shouldQuit = false;
 
@@ -47,6 +94,7 @@ HandleEvents (SDL_Event *Event)
       break;
     case SDL_EVENT_WINDOW_RESIZED:
       {
+        SDL_GetWindowSize (window, &Width, &Height);
         SDL_Log ("width: %d, heigt: %d", Event->window.data1,
                  Event->window.data2);
       }
@@ -85,18 +133,20 @@ main (int argc, char *argV[])
         {
           SDL_Surface *mSurface = SDL_LoadPNG ("../assets/catFight.png");
           SDL_SetWindowIcon (mWindow, mSurface);
+
           while (mRunning)
             {
               // Event to use
               SDL_Event Event;
               while (SDL_PollEvent (&Event))
                 {
-                  if (HandleEvents (&Event))
+                  if (HandleEvents (&Event, mWindow, w, h))
                     {
                       mRunning = false;
                     }
                 }
               RenderBackground (mRenderer);
+              UpdateWindow (mRenderer, GlobalBackBuffer);
             }
         }
       else
@@ -111,6 +161,10 @@ main (int argc, char *argV[])
       SDL_Log ("err_msg: %s", SDL_GetError ());
     }
 
+  // NOTE: Since we're using Casey's style,
+  // closing the window destorys all of these for us
+  // Might not be the case, hence some DEBUG later
+  //
   // SDL_RenderClear (mRenderer);
   // SDL_DestroyRenderer (mRenderer);
   // SDL_DestroyWindow (mWindow);
