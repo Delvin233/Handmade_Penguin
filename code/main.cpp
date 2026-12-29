@@ -1,4 +1,7 @@
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_render.h>
+#include <cstdlib>
+#include <stdlib.h>
 
 // c style use of static
 #define internal static        // restricts it to the current file
@@ -39,9 +42,18 @@ internal void
 ResizeTexture (SDL_Renderer *renderer, BackBufferInfo *Buffer, int Width,
                int Height)
 {
-  // Buffer->Texture
-  //     = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_RGBA8888,
-  //                          SDL_TEXTUREACCESS_STREAMING, &Width, &Height);
+  if (Buffer->BackTexture)
+    {
+      SDL_DestroyTexture (Buffer->BackTexture);
+    }
+  if (Buffer->Memory)
+    {
+      free (Buffer->Memory);
+    }
+  SDL_Texture *Texture
+      = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_RGBA8888,
+                           SDL_TEXTUREACCESS_STREAMING, Width, Height);
+  void *Pixels = malloc (Width * Height * 4);
 }
 
 // Im gussing this is manual.....
@@ -77,9 +89,7 @@ HandleEvents (SDL_Event *Event, SDL_Window *window, int Width, int Height)
     {
     case (SDL_EVENT_QUIT):
       {
-        // mRunning = false;
-        SDL_Log ("SDL_Quit"); // Lets say i quit with my system quit command/
-                              // shortcut
+        SDL_Log ("SDL_Quit"); // Lets say i quit with my system quit command
         return shouldQuit = true;
       }
       break;
@@ -117,8 +127,8 @@ main (int argc, char *argV[])
   SDL_Window *mWindow
       = SDL_CreateWindow ("Handmade", 320, 240, SDL_WINDOW_RESIZABLE);
 
-  int w, h;
-  SDL_GetWindowSize (mWindow, &w, &h);
+  // int w, h;
+  // SDL_GetWindowSize (mWindow, &w, &h);
 
   // SDL_Texture mTexture = SDL_CreateTextureFromSurface (mRenderer,
   // mSurface);
@@ -134,19 +144,24 @@ main (int argc, char *argV[])
           SDL_Surface *mSurface = SDL_LoadPNG ("../assets/catFight.png");
           SDL_SetWindowIcon (mWindow, mSurface);
 
+          int Width, Height;
+
           while (mRunning)
             {
               // Event to use
               SDL_Event Event;
               while (SDL_PollEvent (&Event))
                 {
-                  if (HandleEvents (&Event, mWindow, w, h))
+                  if (HandleEvents (&Event, mWindow, Width, Height))
                     {
                       mRunning = false;
                     }
                 }
-              RenderBackground (mRenderer);
+              // RenderBackground (
+              //     mRenderer); // Id keep this just for now TODO: remove
+              //     later
               UpdateWindow (mRenderer, GlobalBackBuffer);
+              // ResizeTexture (mRenderer, GlobalBackBuffer, w, h);
             }
         }
       else
