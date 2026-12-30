@@ -1,15 +1,31 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_render.h>
-#include <cstdlib>
+#include <SDL3/SDL_video.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 
 // c style use of static
 #define internal static        // restricts it to the current file
 #define local_persist static   // kinda like persist locally
 #define global_variable static // a global variable... quite obvious
 
+typedef int8_t int8;
+typedef int16_t int16;
+typedef int32_t int32;
+typedef int64_t int64;
+
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+
 global_variable bool mRunning = true;
 global_variable bool mFullscreen = false;
+global_variable SDL_Texture *Texture;
+global_variable void *BitmapMemory;
+global_variable int BitmapWidth;
+global_variable int BitmapHeight;
+global_variable int BytesPerPixel = 4;
 
 // For Width and Height
 struct sdl_window_dimension
@@ -27,43 +43,92 @@ SDLGetWindowDimension (SDL_Window *Window)
 }
 
 // might change name to offscreen_buffer_info
-struct BackBufferInfo
-{
-  SDL_Texture *BackTexture;
-  void *Memory;
-  int Width;
-  int Height;
-  int Pitch;
-};
+// struct BackBufferInfo
+// {
+//   SDL_Texture *BackTexture;
+//   void *Memory;
+//   int Width;
+//   int Height;
+//   int Pitch;
+// };
 
-global_variable BackBufferInfo GlobalBackBuffer;
+// global_variable BackBufferInfo GlobalBackBuffer;
 
 internal void
-ResizeTexture (SDL_Renderer *renderer, BackBufferInfo *Buffer, int Width,
-               int Height)
+RenderWeirdGradient (int XOffset, int YOffset)
 {
-  if (Buffer->BackTexture)
+  int Width = BitmapWidth;
+  int Height = BitmapHeight;
+
+  int Pitch = Width * BytesPerPixel;
+  uint8 *Row = (uint8 *)BitmapMemory;
+
+  for (int Y = 0; Y < BitmapHeight; ++Y)
     {
-      SDL_DestroyTexture (Buffer->BackTexture);
+      uint32 *Pixel = (uint32 *)Row;
+      // uint8 *Pixel = Row;
+      for (int X = 0; X < BitmapWidth; ++X)
+        {
+          // And now we write it once
+          uint8 Green = (X + XOffset);
+          uint8 Blue = (Y + XOffset);
+          //            A              B            G             R
+          *Pixel++ = (0xFF << 24 | (Blue << 16) | (Green << 8) | 0x00);
+
+          // Kinda switched due to little endianess
+          //
+          // // R
+          // *Pixel = (uint8)0;
+          // ++Pixel;
+
+          // // G
+          // *Pixel = (uint8)(X + XOffset);
+          // ++Pixel;
+
+          // // B
+          // *Pixel = (uint8)(Y + YOffset);
+          // ++Pixel;
+
+          // // A
+          // *Pixel = 255;
+          // ++Pixel;
+        }
+      Row += Pitch;
     }
-  if (Buffer->Memory)
+}
+
+internal void
+ResizeTexture (SDL_Renderer *renderer, int Width, int Height)
+{
+  if (BitmapMemory)
     {
-      free (Buffer->Memory);
+      // free (BitmapMemory);
+      munmap (BitmapMemory, BitmapWidth * BitmapHeight * BytesPerPixel);
     }
-  SDL_Texture *Texture
-      = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_RGBA8888,
-                           SDL_TEXTUREACCESS_STREAMING, Width, Height);
-  void *Pixels = malloc (Width * Height * 4);
+  if (Texture)
+    {
+      SDL_DestroyTexture (Texture);
+    }
+  Texture = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_ABGR8888,
+                               SDL_TEXTUREACCESS_STREAMING, Width, Height);
+
+  // The width and height we're writing to
+  BitmapWidth = Width;
+  BitmapHeight = Height;
+  // void *BitmapMemory = malloc (Width * Height * 4);
+  BitmapMemory = mmap (0, Width * Height * BytesPerPixel,
+                       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 }
 
 // Im gussing this is manual.....
 // I kinda feel like using the loop and SDL_RenderPresent calls work...
 // yuhhhh.. thats a lot of work lol... this would be better
 internal void
-UpdateWindow (SDL_Renderer *renderer, BackBufferInfo Buffer)
+UpdateWindow (SDL_Renderer *renderer)
 {
-  SDL_UpdateTexture (Buffer.BackTexture, nullptr, Buffer.Memory, Buffer.Pitch);
-  SDL_RenderTexture (renderer, Buffer.BackTexture, nullptr, nullptr);
+  SDL_UpdateTexture (Texture, nullptr, BitmapMemory,
+                     BitmapWidth * BytesPerPixel);
+  SDL_RenderTexture (renderer, Texture, nullptr, nullptr);
   SDL_RenderPresent (renderer);
 }
 
@@ -79,7 +144,7 @@ RenderBackground (SDL_Renderer *mRenderer)
 }
 
 bool
-HandleEvents (SDL_Event *Event, SDL_Window *window, int Width, int Height)
+HandleEvents (SDL_Event *Event)
 {
   bool shouldQuit = false;
 
@@ -104,7 +169,12 @@ HandleEvents (SDL_Event *Event, SDL_Window *window, int Width, int Height)
       break;
     case SDL_EVENT_WINDOW_RESIZED:
       {
-        SDL_GetWindowSize (window, &Width, &Height);
+        // When a user changes the size of a screen, we want to call our resize
+        // texture function
+        SDL_Window *window = SDL_GetWindowFromID (Event->window.windowID);
+        SDL_Renderer *renderer = SDL_GetRenderer (window);
+
+        ResizeTexture (renderer, Event->window.data1, Event->window.data2);
         SDL_Log ("width: %d, heigt: %d", Event->window.data1,
                  Event->window.data2);
       }
@@ -125,7 +195,7 @@ main (int argc, char *argV[])
     }
 
   SDL_Window *mWindow
-      = SDL_CreateWindow ("Handmade", 320, 240, SDL_WINDOW_RESIZABLE);
+      = SDL_CreateWindow ("Handmade", 640, 480, SDL_WINDOW_RESIZABLE);
 
   // int w, h;
   // SDL_GetWindowSize (mWindow, &w, &h);
@@ -145,6 +215,11 @@ main (int argc, char *argV[])
           SDL_SetWindowIcon (mWindow, mSurface);
 
           int Width, Height;
+          SDL_GetWindowSize (mWindow, &Width, &Height);
+          ResizeTexture (mRenderer, Width, Height);
+
+          int XOffset = 0;
+          int YOffset = 0;
 
           while (mRunning)
             {
@@ -152,7 +227,7 @@ main (int argc, char *argV[])
               SDL_Event Event;
               while (SDL_PollEvent (&Event))
                 {
-                  if (HandleEvents (&Event, mWindow, Width, Height))
+                  if (HandleEvents (&Event))
                     {
                       mRunning = false;
                     }
@@ -160,8 +235,13 @@ main (int argc, char *argV[])
               // RenderBackground (
               //     mRenderer); // Id keep this just for now TODO: remove
               //     later
-              UpdateWindow (mRenderer, GlobalBackBuffer);
-              // ResizeTexture (mRenderer, GlobalBackBuffer, w, h);
+              RenderWeirdGradient (XOffset, YOffset);
+              UpdateWindow (mRenderer);
+
+              XOffset += 2;
+              YOffset++;
+              // ++XOffset;
+              // YOffset += 2;
             }
         }
       else
