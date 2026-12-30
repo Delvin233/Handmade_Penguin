@@ -74,24 +74,6 @@ RenderWeirdGradient (int XOffset, int YOffset)
           uint8 Blue = (Y + XOffset);
           //            A              B            G             R
           *Pixel++ = (0xFF << 24 | (Blue << 16) | (Green << 8) | 0x00);
-
-          // Kinda switched due to little endianess
-          //
-          // // R
-          // *Pixel = (uint8)0;
-          // ++Pixel;
-
-          // // G
-          // *Pixel = (uint8)(X + XOffset);
-          // ++Pixel;
-
-          // // B
-          // *Pixel = (uint8)(Y + YOffset);
-          // ++Pixel;
-
-          // // A
-          // *Pixel = 255;
-          // ++Pixel;
         }
       Row += Pitch;
     }
