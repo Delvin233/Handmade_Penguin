@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_render.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_video.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -19,13 +20,21 @@ typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef uint64_t uint64;
 
+// Our Buffer
+struct OffscreenBuffer
+{
+  SDL_Texture *BufferTexture; // Quite similar to  our bitmapinfo
+  void *Memory;
+  int Width;
+  int Height;
+  int Pitch;
+  int BytesPerPixel;
+};
+
+// TODO: these are global for now
 global_variable bool mRunning = true;
 global_variable bool mFullscreen = false;
-global_variable SDL_Texture *Texture;
-global_variable void *BitmapMemory;
-global_variable int BitmapWidth;
-global_variable int BitmapHeight;
-global_variable int BytesPerPixel = 4;
+global_variable OffscreenBuffer GlobalOffscreenBuffer;
 
 // For Width and Height
 struct sdl_window_dimension
@@ -42,32 +51,20 @@ SDLGetWindowDimension (SDL_Window *Window)
   return (Dimension);
 }
 
-// might change name to offscreen_buffer_info
-// struct BackBufferInfo
-// {
-//   SDL_Texture *BackTexture;
-//   void *Memory;
-//   int Width;
-//   int Height;
-//   int Pitch;
-// };
-
-// global_variable BackBufferInfo GlobalBackBuffer;
-
 internal void
-RenderWeirdGradient (int XOffset, int YOffset)
+RenderWeirdGradient (OffscreenBuffer Buffer, int XOffset, int YOffset)
 {
-  int Width = BitmapWidth;
-  int Height = BitmapHeight;
+  // TODO: lets see what the Optimizer does
+  int Width = Buffer.Width;
+  int Height = Buffer.Height;
 
-  int Pitch = Width * BytesPerPixel;
-  uint8 *Row = (uint8 *)BitmapMemory;
+  uint8 *Row = (uint8 *)Buffer.Memory;
 
-  for (int Y = 0; Y < BitmapHeight; ++Y)
+  for (int Y = 0; Y < Buffer.Height; ++Y)
     {
       uint32 *Pixel = (uint32 *)Row;
       // uint8 *Pixel = Row;
-      for (int X = 0; X < BitmapWidth; ++X)
+      for (int X = 0; X < Buffer.Width; ++X)
         {
           // And now we write it once
           uint8 Green = (X + XOffset);
@@ -75,42 +72,52 @@ RenderWeirdGradient (int XOffset, int YOffset)
           //            A              B            G             R
           *Pixel++ = (0xFF << 24 | (Blue << 16) | (Green << 8) | 0x00);
         }
-      Row += Pitch;
+      Row += Buffer.Pitch;
     }
 }
 
 internal void
-ResizeTexture (SDL_Renderer *renderer, int Width, int Height)
+ResizeTexture (OffscreenBuffer *Buffer, SDL_Renderer *renderer, int Width,
+               int Height)
 {
-  if (BitmapMemory)
+  if (Buffer->Memory)
     {
       // free (BitmapMemory);
-      munmap (BitmapMemory, BitmapWidth * BitmapHeight * BytesPerPixel);
+      munmap (Buffer->Memory,
+              Buffer->Width * Buffer->Height * Buffer->BytesPerPixel);
+      // SDL_free (Buffer->Memory);
     }
-  if (Texture)
+  if (Buffer->BufferTexture)
     {
-      SDL_DestroyTexture (Texture);
+      SDL_DestroyTexture (Buffer->BufferTexture);
     }
-  Texture = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_ABGR8888,
-                               SDL_TEXTUREACCESS_STREAMING, Width, Height);
+  Buffer->BufferTexture
+      = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_ABGR8888,
+                           SDL_TEXTUREACCESS_STREAMING, Width, Height);
 
   // The width and height we're writing to
-  BitmapWidth = Width;
-  BitmapHeight = Height;
+  Buffer->Width = Width;
+  Buffer->Height = Height;
+  Buffer->BytesPerPixel = 4;
   // void *BitmapMemory = malloc (Width * Height * 4);
-  BitmapMemory = mmap (0, Width * Height * BytesPerPixel,
-                       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  Buffer->Memory
+      = mmap (0, Width * Height * Buffer->BytesPerPixel,
+              PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  // = SDL_malloc (Width * Height * Buffer->BytesPerPixel);
+
+  // Pitch computation
+  Buffer->Pitch = Width * Buffer->BytesPerPixel;
 }
 
 // Im gussing this is manual.....
 // I kinda feel like using the loop and SDL_RenderPresent calls work...
 // yuhhhh.. thats a lot of work lol... this would be better
 internal void
-UpdateWindow (SDL_Renderer *renderer)
+UpdateWindow (OffscreenBuffer Buffer, SDL_Renderer *renderer)
 {
-  SDL_UpdateTexture (Texture, nullptr, BitmapMemory,
-                     BitmapWidth * BytesPerPixel);
-  SDL_RenderTexture (renderer, Texture, nullptr, nullptr);
+  SDL_UpdateTexture (Buffer.BufferTexture, nullptr, Buffer.Memory,
+                     Buffer.Width * Buffer.BytesPerPixel);
+  SDL_RenderTexture (renderer, Buffer.BufferTexture, nullptr, nullptr);
   SDL_RenderPresent (renderer);
 }
 
@@ -156,7 +163,8 @@ HandleEvents (SDL_Event *Event)
         SDL_Window *window = SDL_GetWindowFromID (Event->window.windowID);
         SDL_Renderer *renderer = SDL_GetRenderer (window);
 
-        ResizeTexture (renderer, Event->window.data1, Event->window.data2);
+        ResizeTexture (&GlobalOffscreenBuffer, renderer, Event->window.data1,
+                       Event->window.data2);
         SDL_Log ("width: %d, heigt: %d", Event->window.data1,
                  Event->window.data2);
       }
@@ -193,13 +201,19 @@ main (int argc, char *argV[])
 
       if (mRenderer)
         {
+
+          // Window Icon
           SDL_Surface *mSurface = SDL_LoadPNG ("../assets/catFight.png");
           SDL_SetWindowIcon (mWindow, mSurface);
 
           int Width, Height;
-          SDL_GetWindowSize (mWindow, &Width, &Height);
-          ResizeTexture (mRenderer, Width, Height);
 
+          SDL_GetWindowSize (mWindow, &Width, &Height);
+          ResizeTexture (&GlobalOffscreenBuffer, mRenderer, Width, Height);
+
+          // HACK: Aspect ratio correction
+          SDL_SetRenderLogicalPresentation (mRenderer, Width, Height,
+                                            SDL_LOGICAL_PRESENTATION_STRETCH);
           int XOffset = 0;
           int YOffset = 0;
 
@@ -217,8 +231,8 @@ main (int argc, char *argV[])
               // RenderBackground (
               //     mRenderer); // Id keep this just for now TODO: remove
               //     later
-              RenderWeirdGradient (XOffset, YOffset);
-              UpdateWindow (mRenderer);
+              RenderWeirdGradient (GlobalOffscreenBuffer, XOffset, YOffset);
+              UpdateWindow (GlobalOffscreenBuffer, mRenderer);
 
               XOffset += 2;
               YOffset++;
