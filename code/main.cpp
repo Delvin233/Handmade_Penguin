@@ -1,8 +1,4 @@
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_render.h>
-#include <SDL3/SDL_stdinc.h>
-#include <SDL3/SDL_video.h>
-#include <stdlib.h>
 #include <sys/mman.h>
 
 // c style use of static
@@ -32,7 +28,7 @@ struct OffscreenBuffer
 };
 
 // TODO: these are global for now
-global_variable bool mRunning = true;
+global_variable bool GlobalRunning = true;
 global_variable bool mFullscreen = false;
 global_variable OffscreenBuffer GlobalOffscreenBuffer;
 
@@ -70,6 +66,8 @@ RenderWeirdGradient (OffscreenBuffer Buffer, int XOffset, int YOffset)
           uint8 Green = (X + XOffset);
           uint8 Blue = (Y + XOffset);
           //            A              B            G             R
+          // The * before the Pixel means were writing to Pixel
+          // and then we do some postincrement after the operation is done
           *Pixel++ = (0xFF << 24 | (Blue << 16) | (Green << 8) | 0x00);
         }
       Row += Buffer.Pitch;
@@ -144,7 +142,6 @@ HandleEvents (SDL_Event *Event)
     case (SDL_EVENT_QUIT):
       {
         SDL_Log ("SDL_Quit"); // Lets say i quit with my system quit command
-        return shouldQuit = true;
       }
       break;
     case (SDL_EVENT_KEY_DOWN):
@@ -178,10 +175,13 @@ HandleEvents (SDL_Event *Event)
 int
 main (int argc, char *argV[])
 {
+  // TODO: Callng Steam API before our Init Subsystems
+  // SteamAPI_InitEx ();
+
   // Initalize subsystmes
-  if (!SDL_Init (SDL_INIT_VIDEO))
+  if (!SDL_Init (SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
-      SDL_Log ("Failed to initialize video: %s", SDL_GetError ());
+      SDL_Log ("Failed to initialize: %s", SDL_GetError ());
     }
 
   SDL_Window *mWindow
@@ -217,7 +217,7 @@ main (int argc, char *argV[])
           int XOffset = 0;
           int YOffset = 0;
 
-          while (mRunning)
+          while (GlobalRunning)
             {
               // Event to use
               SDL_Event Event;
@@ -225,7 +225,7 @@ main (int argc, char *argV[])
                 {
                   if (HandleEvents (&Event))
                     {
-                      mRunning = false;
+                      GlobalRunning = false;
                     }
                 }
               // RenderBackground (
