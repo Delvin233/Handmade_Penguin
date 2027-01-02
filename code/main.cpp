@@ -1,6 +1,7 @@
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <algorithm>
+#include <cmath>
 #include <sys/mman.h>
 
 // c style use of static
@@ -174,6 +175,7 @@ HandleEvents (SDL_Event *Event)
   return shouldQuit;
 }
 
+// Gamepad
 SDL_Gamepad *
 findGamepad ()
 {
@@ -190,6 +192,32 @@ findGamepad ()
   SDL_free (ids);
 
   return gamepad;
+}
+
+float
+getAxis (SDL_Gamepad *gamepad, SDL_GamepadAxis axis)
+{
+  const float DEADZONE = 0.2f;
+  float value = SDL_GetGamepadAxis (gamepad, axis) / 32767.0f;
+
+  value = std::clamp (value, -1.0f, 1.0f);
+  if (std::abs (value) < DEADZONE)
+    {
+      return 0.0f;
+    }
+
+  // Rescaling
+  float sign;
+  if (value < 0.0f)
+    {
+      sign = -1.0f;
+    }
+  else
+    {
+      sign = 1.0f;
+    }
+
+  return sign * ((std::abs (value) - DEADZONE) / (1.0f - DEADZONE));
 }
 
 // Entry Point
@@ -310,26 +338,50 @@ main (int argc, char *argV[])
                   bool YButton = SDL_GetGamepadButton (
                       gamepad, SDL_GAMEPAD_BUTTON_NORTH);
 
-                  Sint16 LeftStickX
-                      = SDL_GetGamepadAxis (gamepad, SDL_GAMEPAD_AXIS_LEFTX);
-                  Sint16 LeftStickY
-                      = SDL_GetGamepadAxis (gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+                  // Sint16 LeftStickX
+                  //     = SDL_GetGamepadAxis (gamepad,
+                  //     SDL_GAMEPAD_AXIS_LEFTX);
+                  // Sint16 LeftStickY
+                  //     = SDL_GetGamepadAxis (gamepad,
+                  //     SDL_GAMEPAD_AXIS_LEFTY);
 
-                  Sint16 RightStickX
-                      = SDL_GetGamepadAxis (gamepad, SDL_GAMEPAD_AXIS_RIGHTX);
-                  Sint16 RightStickY
-                      = SDL_GetGamepadAxis (gamepad, SDL_GAMEPAD_AXIS_RIGHTY);
+                  // Left stick  deadzone
+                  float moveLeftX = getAxis (gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+                  float moveLeftY = getAxis (gamepad, SDL_GAMEPAD_AXIS_LEFTY);
 
-                  Sint16 LeftTrigger = SDL_GetGamepadAxis (
-                      gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-                  Sint16 RightTrigger = SDL_GetGamepadAxis (
-                      gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+                  // Sint16 RightStickX
+                  //     = SDL_GetGamepadAxis (gamepad,
+                  //     SDL_GAMEPAD_AXIS_RIGHTX);
+                  // Sint16 RightStickY
+                  //     = SDL_GetGamepadAxis (gamepad,
+                  //     SDL_GAMEPAD_AXIS_RIGHTY);
+
+                  // Right stick  deadzone
+                  float moveRightX
+                      = getAxis (gamepad, SDL_GAMEPAD_AXIS_RIGHTX);
+                  float moveRightY
+                      = getAxis (gamepad, SDL_GAMEPAD_AXIS_RIGHTY);
+
+                  //  Triggers
+                  // Sint16 LeftTrigger = SDL_GetGamepadAxis (
+                  //     gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+                  // Sint16 RightTrigger = SDL_GetGamepadAxis (
+                  //     gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+
+                  // Some Trigger Deadzones
+                  float LeftTrig
+                      = getAxis (gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+                  float RightTrig
+                      = getAxis (gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
 
                   // do something  with out binding
-                  if (LeftTrigger)
+                  if (moveLeftX)
                     {
                       YOffset += 2;
-                      SDL_Log ("LeftTrigger pressed");
+                    }
+                  if (moveRightY)
+                    {
+                      ++XOffset;
                     }
                 }
 
@@ -338,7 +390,7 @@ main (int argc, char *argV[])
 
               // XOffset += 2;
               // YOffset++;
-              ++XOffset;
+              // ++XOffset;
               // YOffset += 2;
             }
         }
