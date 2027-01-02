@@ -1,4 +1,6 @@
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
 #include <sys/mman.h>
 
 // c style use of static
@@ -31,6 +33,10 @@ struct OffscreenBuffer
 global_variable bool GlobalRunning = true;
 global_variable bool mFullscreen = false;
 global_variable OffscreenBuffer GlobalOffscreenBuffer;
+
+// Joysticks
+
+global_variable SDL_Gamepad *gamepad = nullptr;
 
 // For Width and Height
 struct sdl_window_dimension
@@ -75,8 +81,8 @@ RenderWeirdGradient (OffscreenBuffer Buffer, int XOffset, int YOffset)
 }
 
 internal void
-ResizeTexture (OffscreenBuffer *Buffer, SDL_Renderer *renderer, int Width,
-               int Height)
+SDLResizeTexture (OffscreenBuffer *Buffer, SDL_Renderer *renderer, int Width,
+                  int Height)
 {
   if (Buffer->Memory)
     {
@@ -107,11 +113,8 @@ ResizeTexture (OffscreenBuffer *Buffer, SDL_Renderer *renderer, int Width,
   Buffer->Pitch = Width * Buffer->BytesPerPixel;
 }
 
-// Im gussing this is manual.....
-// I kinda feel like using the loop and SDL_RenderPresent calls work...
-// yuhhhh.. thats a lot of work lol... this would be better
 internal void
-UpdateWindow (OffscreenBuffer Buffer, SDL_Renderer *renderer)
+SDLUpdateWindow (OffscreenBuffer Buffer, SDL_Renderer *renderer)
 {
   SDL_UpdateTexture (Buffer.BufferTexture, nullptr, Buffer.Memory,
                      Buffer.Width * Buffer.BytesPerPixel);
@@ -120,7 +123,7 @@ UpdateWindow (OffscreenBuffer Buffer, SDL_Renderer *renderer)
 }
 
 internal void
-RenderBackground (SDL_Renderer *mRenderer)
+SDLRenderBackground (SDL_Renderer *mRenderer)
 {
   // Render a background
   SDL_SetRenderDrawColor (mRenderer, 0x4D, 0x4D, 0x4D, 0xFF);
@@ -160,8 +163,8 @@ HandleEvents (SDL_Event *Event)
         SDL_Window *window = SDL_GetWindowFromID (Event->window.windowID);
         SDL_Renderer *renderer = SDL_GetRenderer (window);
 
-        ResizeTexture (&GlobalOffscreenBuffer, renderer, Event->window.data1,
-                       Event->window.data2);
+        SDLResizeTexture (&GlobalOffscreenBuffer, renderer,
+                          Event->window.data1, Event->window.data2);
         SDL_Log ("width: %d, heigt: %d", Event->window.data1,
                  Event->window.data2);
       }
@@ -171,13 +174,28 @@ HandleEvents (SDL_Event *Event)
   return shouldQuit;
 }
 
+SDL_Gamepad *
+findGamepad ()
+{
+  int count = 0;
+  SDL_JoystickID *ids = SDL_GetGamepads (&count);
+
+  // SDL_Gamepad *gamepad = count > 0 ? SDL_OpenGamepad (ids[0]) : nullptr;
+
+  if (count > 0)
+    {
+      SDL_Gamepad *gamepad = SDL_OpenGamepad (ids[0]);
+      SDL_Log ("connected: %s", SDL_GetGamepadName (gamepad));
+    }
+  SDL_free (ids);
+
+  return gamepad;
+}
+
 // Entry Point
 int
 main (int argc, char *argV[])
 {
-  // TODO: Callng Steam API before our Init Subsystems
-  // SteamAPI_InitEx ();
-
   // Initalize subsystmes
   if (!SDL_Init (SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
@@ -209,7 +227,7 @@ main (int argc, char *argV[])
           int Width, Height;
 
           SDL_GetWindowSize (mWindow, &Width, &Height);
-          ResizeTexture (&GlobalOffscreenBuffer, mRenderer, Width, Height);
+          SDLResizeTexture (&GlobalOffscreenBuffer, mRenderer, Width, Height);
 
           // HACK: Aspect ratio correction
           SDL_SetRenderLogicalPresentation (mRenderer, Width, Height,
@@ -227,12 +245,166 @@ main (int argc, char *argV[])
                     {
                       GlobalRunning = false;
                     }
+
+                  // Joysticks
+                  switch (Event.type)
+                    {
+                    case SDL_EVENT_GAMEPAD_ADDED:
+                      {
+                        if (!gamepad)
+                          {
+                            gamepad = SDL_OpenGamepad (Event.gdevice.which);
+                            SDL_Log ("connected: %s",
+                                     SDL_GetGamepadName (gamepad));
+                          }
+                      }
+                      break;
+                    case SDL_EVENT_GAMEPAD_REMOVED:
+                      {
+                        if (gamepad
+                            && Event.gdevice.which
+                                   == SDL_GetGamepadID (gamepad))
+                          {
+                            SDL_CloseGamepad (gamepad);
+                            gamepad = findGamepad ();
+                          }
+                      }
+                      break;
+                    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                      {
+                        if (gamepad
+                            && Event.gdevice.which
+                                   == SDL_GetGamepadID (gamepad))
+                          {
+                            switch (Event.gbutton.button)
+                              {
+                              case SDL_GAMEPAD_BUTTON_SOUTH:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_EAST:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_WEST:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_NORTH:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_DPAD_UP:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_START:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_BACK:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gaxis.axis));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gaxis.axis));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+                                {
+                                  SDL_Log ("button: %s",
+                                           SDL_GetGamepadStringForButton (
+                                               (SDL_GamepadButton)
+                                                   Event.gbutton.button));
+                                }
+                                break;
+                              }
+                          }
+                      }
+                      break;
+                    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                      {
+                        // TODO: deadzones
+                        SDL_Log ("Value: %hd", Event.gaxis.value);
+                      }
+                      break;
+                    }
                 }
-              // RenderBackground (
-              //     mRenderer); // Id keep this just for now TODO: remove
-              //     later
+
               RenderWeirdGradient (GlobalOffscreenBuffer, XOffset, YOffset);
-              UpdateWindow (GlobalOffscreenBuffer, mRenderer);
+              SDLUpdateWindow (GlobalOffscreenBuffer, mRenderer);
 
               XOffset += 2;
               YOffset++;
@@ -259,6 +431,7 @@ main (int argc, char *argV[])
   // SDL_RenderClear (mRenderer);
   // SDL_DestroyRenderer (mRenderer);
   // SDL_DestroyWindow (mWindow);
+
   SDL_Quit ();
   return 0;
 }
